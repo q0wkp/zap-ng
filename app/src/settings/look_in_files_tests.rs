@@ -52,6 +52,15 @@ fn the_theme_is_the_one_in_use() {
 }
 
 #[test]
+fn a_file_that_is_not_there_yet_sets_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.toml");
+    assert_eq!(text_of(&path).as_deref(), Some(""));
+    std::fs::write(&path, b"theme = \"\xff\"").unwrap();
+    assert_eq!(text_of(&path), None);
+}
+
+#[test]
 fn a_custom_theme_is_read_from_its_file() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("sunset.yaml");

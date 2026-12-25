@@ -6,6 +6,7 @@
 //!
 //! Nothing is written, and whatever can't be read as it is now gives way to something else.
 
+use std::io::ErrorKind;
 use std::path::Path;
 
 use settings::Setting;
@@ -33,10 +34,9 @@ pub struct LookInFiles {
 impl LookInFiles {
     /// Reads the files as they are at this moment.
     pub fn read(system_theme: SystemTheme) -> Self {
-        let text = |path: &Path| std::fs::read_to_string(path).ok();
         Self::of(
-            text(&super::user_preferences_toml_file_path()).as_deref(),
-            text(&super::zap_ng_file::zap_ng_settings_file_path()).as_deref(),
+            text_of(&super::user_preferences_toml_file_path()).as_deref(),
+            text_of(&super::zap_ng_file::zap_ng_settings_file_path()).as_deref(),
             system_theme,
         )
     }
@@ -70,6 +70,16 @@ impl LookInFiles {
                 .find_map(value_in::<UiFallbackFontNames>)
                 .unwrap_or_default(),
         }
+    }
+}
+
+/// The text of a settings file; `None` for one that can't be read. A file that is not there yet
+/// sets nothing, which the main window starts with too.
+fn text_of(path: &Path) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(String::new()),
+        Err(_) => None,
     }
 }
 

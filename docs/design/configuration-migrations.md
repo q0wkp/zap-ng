@@ -90,9 +90,9 @@ The window is a process of its own, the same executable with a hidden subcommand
   would mean that it starts without settings and database, or reads files that are half converted.
 - The window writes no file, and a crash in it leaves the conversion alone. It is then opened once more.
 - It takes the theme, the interface font and the language from the settings files as they are when it opens
-  (`app/src/settings/look_in_files.rs`), without waiting for them. If the theme in use can't be read, because the
-  file is being converted or there is none yet before an import, the window takes another theme the settings name,
-  or else the default dark or light one, as the system is.
+  (`app/src/settings/look_in_files.rs`), without waiting for them. Where there is no file yet, it looks as ZapNG does
+  without settings. If the theme in use can't be read, the window takes another theme the settings name, or else the
+  default dark or light one, as the system is.
 - It learns the state and the progress from its standard input and closes when that ends, so none is left behind by a
   killed ZapNG. On its standard output it says that its first frame is drawn, and that Stop was clicked.
 
