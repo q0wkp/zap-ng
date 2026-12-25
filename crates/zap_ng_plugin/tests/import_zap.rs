@@ -186,39 +186,36 @@ fn an_import_stopped_anywhere_leaves_the_old_files_or_the_new_ones() {
     let new = read();
     assert_ne!(old, new);
 
-    // Whether an import stopped at its `sign`th sign of life changed the files; `None` when it
-    // was done before.
-    let changes = |sign| {
+    // A stop takes effect once the plugin gives way, which may be a few signs later, so the sign
+    // from which the files are the new ones is not the same every time.
+    let mut unchanged = 0;
+    let mut changed = 0;
+    for sign in 1.. {
         own_files();
         let run = Run::default();
         run.stop_at_sign(sign);
-        match import(&run) {
-            Ok(_) => return None,
-            Err(error) => assert!(error.is::<Stopped>(), "{error:#}"),
+        let result = import(&run);
+        if !run.is_stop_requested() {
+            result.unwrap();
+            break;
         }
         let found = read();
-        if found != old {
-            assert_eq!(found, new, "stopped at sign {sign}");
-        }
-        Some(found != old)
-    };
-    // Each import compiles the component, so a few are stopped on the way, and then those
-    // around the point where the files change.
-    let mut unchanged = 0;
-    let mut changed = 25;
-    while changes(changed) == Some(false) {
-        unchanged = changed;
-        changed += 25;
-    }
-    while unchanged + 1 < changed {
-        let between = (unchanged + changed) / 2;
-        match changes(between) {
-            Some(false) => unchanged = between,
-            Some(true) | None => changed = between,
+        match result {
+            // It was done before the stop took effect.
+            Ok(_) => assert_eq!(found, new, "stopped at sign {sign}"),
+            Err(error) => {
+                assert!(error.is::<Stopped>(), "{error:#}");
+                if found == old {
+                    unchanged += 1;
+                } else {
+                    assert_eq!(found, new, "stopped at sign {sign}");
+                    changed += 1;
+                }
+            }
         }
     }
-    eprintln!("the files change at sign {changed}");
-    assert!(unchanged > 0 && changes(changed) == Some(true));
+    eprintln!("stopped at {unchanged} signs before the files changed, {changed} after");
+    assert!(unchanged > 0 && changed > 0);
 
     // The next start removes what the stopped import had copied.
     own_files();

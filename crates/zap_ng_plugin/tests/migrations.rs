@@ -165,6 +165,9 @@ struct Install {
     plugin: Plugin,
     placed: BTreeMap<String, Option<PathBuf>>,
     keychain: Arc<Keychain>,
+    /// The host of every call, which compiles the plugin once. `None` makes one for each call,
+    /// as each process of ZapNG has its own.
+    host: Option<PluginHost>,
     /// How often the plugin was called.
     calls: AtomicUsize,
 }
@@ -179,11 +182,27 @@ impl Install {
             plugin,
             placed: BTreeMap::new(),
             keychain: Arc::default(),
+            host: None,
             calls: AtomicUsize::new(0),
         };
-        std::fs::create_dir_all(install.config()).unwrap();
-        std::fs::create_dir_all(install.state()).unwrap();
+        install.create_directories();
         Some(install)
+    }
+
+    fn create_directories(&self) {
+        std::fs::create_dir_all(self.config()).unwrap();
+        std::fs::create_dir_all(self.state()).unwrap();
+    }
+
+    /// Makes it an install in which an earlier version left nothing again.
+    fn clear(&self) {
+        for entry in std::fs::read_dir(self.home.path()).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() != "bundled" {
+                std::fs::remove_dir_all(entry.path()).unwrap();
+            }
+        }
+        self.create_directories();
     }
 
     /// An install whose earlier version left `profiles` as its profiles file.
@@ -254,6 +273,18 @@ impl Install {
     }
 
     fn call_with(&self, hook: &str, payload: &str, run: &Run) -> anyhow::Result<String> {
+        let new_host;
+        let host = match &self.host {
+            Some(host) => host,
+            None => {
+                new_host = self.new_host()?;
+                &new_host
+            }
+        };
+        host.call(&self.plugin, hook, payload, "", run)
+    }
+
+    fn new_host(&self) -> anyhow::Result<PluginHost> {
         PluginHost::new(
             HostDirs {
                 home: self.home.path().to_owned(),
@@ -262,8 +293,7 @@ impl Install {
                 config_files: self.config_files(),
             },
             self.keychain.clone(),
-        )?
-        .call(&self.plugin, hook, payload, "", run)
+        )
     }
 
     /// The configuration files, in the directory that stands for the usual one.
@@ -1438,38 +1468,47 @@ fn migrations_over_the_memory_limit_leave_the_old_files() {
 /// the new one, and the next start completes the conversion.
 #[test]
 fn migrations_stopped_anywhere_leave_whole_files_and_are_completed() {
-    let install = || {
-        let install = Install::with_profiles(PROFILES)?;
-        std::fs::write(install.settings(), ONE_PROFILE).unwrap();
-        Some(install)
+    let Some(mut install) = Install::new() else {
+        return;
     };
-    let Some(whole) = install() else { return };
-    assert_eq!(whole.start(false), []);
-    let new_profiles = by_id(load_profiles(&whole.ssh()).unwrap());
-    let new_settings = std::fs::read_to_string(whole.settings()).unwrap();
-    let new_zap_ng = std::fs::read_to_string(whole.zap_ng()).unwrap();
+    // Nearly all the time of a call goes into compiling the plugin.
+    install.host = Some(install.new_host().unwrap());
+    let leave_old_files = || {
+        install.clear();
+        std::fs::write(install.single_file(), PROFILES).unwrap();
+        std::fs::write(install.settings(), ONE_PROFILE).unwrap();
+    };
+    leave_old_files();
+    assert_eq!(install.start(false), []);
+    let new_profiles = by_id(load_profiles(&install.ssh()).unwrap());
+    let new_settings = std::fs::read_to_string(install.settings()).unwrap();
+    let new_zap_ng = std::fs::read_to_string(install.zap_ng()).unwrap();
     assert_ne!(new_settings, ONE_PROFILE);
 
     let mut stopped = 0;
     let mut converted_profiles = 0;
     // Every sign takes too long; an odd distance meets every kind of them.
     for sign in (1..).step_by(7) {
-        let install = install().unwrap();
+        leave_old_files();
         let run = Run::default();
         run.stop_at_sign(sign);
         let failures = install.start_with(false, &run);
-        if failures.is_empty() {
+        if !run.is_stop_requested() {
+            assert_eq!(failures, []);
             break;
         }
-        stopped += 1;
-        assert_eq!(failures.len(), 5);
-        assert!(
-            failures
-                .iter()
-                .all(|failure| failure.cause == FailureCause::Stopped),
-            "{failures:?}"
-        );
-        assert_eq!(install.record(), "0");
+        // None failed where they were done before the stop took effect.
+        if !failures.is_empty() {
+            stopped += 1;
+            assert_eq!(failures.len(), 5);
+            assert!(
+                failures
+                    .iter()
+                    .all(|failure| failure.cause == FailureCause::Stopped),
+                "{failures:?}"
+            );
+            assert_eq!(install.record(), "0");
+        }
 
         if install.single_file().exists() {
             let text = std::fs::read_to_string(install.single_file()).unwrap();

@@ -703,6 +703,28 @@ fn a_plugin_over_its_memory_limit_finishes_what_must_be_done_whole() {
 }
 
 #[test]
+fn a_plugin_file_that_was_replaced_is_noticed() {
+    let Some(fixture) = fixture("") else { return };
+    let wasm = fixture.plugin.wasm_path().unwrap();
+    let replace = |content: &[u8]| {
+        let modified = std::fs::metadata(&wasm).unwrap().modified().unwrap();
+        std::fs::write(&wasm, content).unwrap();
+        let file = std::fs::File::options().write(true).open(&wasm).unwrap();
+        file.set_modified(modified).unwrap();
+    };
+    let content = std::fs::read(&wasm).unwrap();
+    assert_eq!(fixture.call("echo", "one").unwrap(), "one|limit = 3\n");
+
+    // Neither its size nor its time tells.
+    replace(&vec![0; content.len()]);
+    let error = fixture.call("echo", "two").unwrap_err();
+    assert!(error.contains("can't load"), "{error}");
+
+    replace(&content);
+    assert_eq!(fixture.call("echo", "three").unwrap(), "three|limit = 3\n");
+}
+
+#[test]
 fn a_plugin_that_traps_fails_its_own_call_only() {
     let Some(fixture) = fixture("") else { return };
     let error = fixture.call("trap", "").unwrap_err();

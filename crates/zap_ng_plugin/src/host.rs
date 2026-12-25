@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -80,8 +80,43 @@ pub struct HostDirs {
 pub struct PluginHost {
     engine: Engine,
     linker: Linker<State>,
+    components: Arc<Components>,
     dirs: HostDirs,
     services: Arc<dyn HostServices>,
+}
+
+/// The components compiled so far, by their files.
+#[derive(Default)]
+struct Components(Mutex<BTreeMap<PathBuf, Compiled>>);
+
+/// A component, and the content of its file that it was compiled from.
+struct Compiled {
+    wasm: Vec<u8>,
+    component: Component,
+}
+
+impl Components {
+    /// The component in the file at `path`. It is compiled unless that very content was before,
+    /// so a file that was replaced is noticed whatever its size and times are.
+    fn load(&self, engine: &Engine, path: &Path) -> Result<Component> {
+        let wasm = std::fs::read(path)?;
+        if let Some(compiled) = self.compiled().get(path)
+            && compiled.wasm == wasm
+        {
+            return Ok(compiled.component.clone());
+        }
+        let component = Component::new(engine, &wasm).map_err(runtime_error)?;
+        let compiled = Compiled {
+            wasm,
+            component: component.clone(),
+        };
+        self.compiled().insert(path.to_owned(), compiled);
+        Ok(component)
+    }
+
+    fn compiled(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Compiled>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 struct State {
@@ -322,6 +357,7 @@ impl PluginHost {
         Ok(Self {
             engine,
             linker,
+            components: Arc::default(),
             dirs,
             services,
         })
@@ -329,7 +365,7 @@ impl PluginHost {
 
     /// Calls the plugin for one hook and returns what it answered. Each call runs a fresh
     /// instance, so a plugin keeps nothing in memory between calls; what it wants to keep goes
-    /// into its working directory.
+    /// into its working directory. Its compiled code is kept for as long as this host lives.
     ///
     /// `config` is the plugin's own table of `zap-ng.toml` as TOML text. The call takes as long
     /// as it needs; `run` tells how it is going and stops it, and the call then fails with
@@ -424,21 +460,20 @@ impl PluginHost {
         }
     }
 
-    /// Compiles the plugin's component, which takes a while and is none of the plugin's doing.
+    /// The plugin's component. Compiling it takes a while and is none of the plugin's doing.
     async fn load(&self, plugin: &Plugin, run: &Run) -> Result<Component> {
         let id = &plugin.manifest.id;
         let wasm_path = plugin
             .wasm_path()
             .ok_or_else(|| anyhow!("the plugin {id} has no component to call"))?;
         let _waiting = run.wait();
-        let engine = self.engine.clone();
+        let (engine, components) = (self.engine.clone(), self.components.clone());
         on_a_thread({
             let wasm_path = wasm_path.clone();
-            move || Component::from_file(&engine, wasm_path)
+            move || components.load(&engine, &wasm_path)
         })
         .await
-        .ok_or_else(|| anyhow!("compiling it panicked"))
-        .and_then(|component| component.map_err(runtime_error))
+        .unwrap_or_else(|| Err(anyhow!("compiling it panicked")))
         .with_context(|| format!("can't load {}", wasm_path.display()))
     }
 
