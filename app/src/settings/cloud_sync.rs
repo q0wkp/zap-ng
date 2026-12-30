@@ -25,6 +25,8 @@ pub enum SyncPlatformSetting {
     #[default]
     GitHub,
     Gitee,
+    /// The storage Drive sync is set up with. Not one for Drive's own gist.
+    DriveStorage,
 }
 
 impl SyncPlatformSetting {
@@ -33,6 +35,7 @@ impl SyncPlatformSetting {
         match self {
             Self::GitHub => zap_ng_sync::SyncPlatform::GitHub,
             Self::Gitee => zap_ng_sync::SyncPlatform::Gitee,
+            Self::DriveStorage => zap_ng_sync::SyncPlatform::DriveStorage,
         }
     }
 
@@ -41,6 +44,7 @@ impl SyncPlatformSetting {
         match self {
             Self::GitHub => "GitHub",
             Self::Gitee => "Gitee",
+            Self::DriveStorage => "Drive storage",
         }
     }
 }

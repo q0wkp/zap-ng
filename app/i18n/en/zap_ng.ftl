@@ -1088,13 +1088,14 @@ settings-network-test-failed-http = ❌ Connection failed: {$error}
 
 # --- ANCHOR-SUB-CLOUD-SYNC (agent-settings-cloud-sync) ---
 # Cloud Sync settings page
-settings-cloud-sync-description = Configure cloud synchronization via GitHub Gist or Gitee Gist. Your settings will be encrypted and stored as a secret Gist.
+settings-cloud-sync-description = Keep the SSH profiles the same on several devices, through a secret gist on GitHub or Gitee or through the storage of Drive sync. A gist holds the secrets and the host memories encrypted, the Drive storage everything.
 settings-cloud-sync-scope-note = Currently syncing SSH managed server configurations only.
 settings-cloud-sync-platform-label = Sync Platform
 settings-cloud-sync-platform-description = Select the cloud service for synchronization
 settings-cloud-sync-token-label = Access Token
 settings-cloud-sync-token-description = Personal access token with gist scope
 settings-cloud-sync-token-placeholder = Enter access token...
+settings-cloud-sync-drive-storage-note = The profiles are kept in the storage set up under Drive sync below, encrypted with its sync passphrase. Drive sync itself can stay off.
 settings-cloud-sync-operations-header = Sync Operations
 settings-cloud-sync-upload-label = Upload
 settings-cloud-sync-download-label = Download
@@ -4241,6 +4242,8 @@ sftp-ops-error-no-credentials = Credentials not found: { $detail }
 sftp-ops-error-cancelled = Transfer cancelled
 cloud-sync-error-crypto = Encryption error: { $detail }
 cloud-sync-error-gist = Gist error: { $detail }
+cloud-sync-error-store = Storage error: { $detail }
+cloud-sync-error-nothing-stored = Nothing has been uploaded to the storage yet. Upload first from a device that has the profiles.
 cloud-sync-error-provider = Data provider error: { $detail }
 cloud-sync-error-serialization = Serialization error: { $detail }
 cloud-sync-error-version-store = Version store error: { $detail }

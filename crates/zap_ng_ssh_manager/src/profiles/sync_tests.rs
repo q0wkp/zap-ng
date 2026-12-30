@@ -374,3 +374,31 @@ fn nothing_is_uploaded_until_the_profiles_of_an_earlier_version_are_converted() 
     here.apply_data("token", &data).unwrap();
     assert!(here.collect_data("token").is_ok());
 }
+
+#[test]
+fn the_fingerprint_tells_a_change_and_is_the_same_on_the_machine_that_downloads() {
+    let directory = tempfile::tempdir().unwrap();
+    let here = machine(&directory, "here");
+    let print = |machine: &ProfilesSyncProvider<_>| machine.fingerprint("token").unwrap();
+    assert_eq!(print(&here), None);
+
+    save_profiles(&here.path, &document()).unwrap();
+    here.store.set("p", SecretKind::Password, "pw").unwrap();
+    let first = print(&here);
+    assert!(first.is_some());
+    assert_eq!(print(&here), first);
+    assert_ne!(here.fingerprint("another token").unwrap(), first);
+
+    let there = machine(&directory, "there");
+    let data = here.collect_data("token").unwrap();
+    there.apply_data("token", &data).unwrap();
+    assert_eq!(print(&there), first);
+
+    here.store.set("p", SecretKind::Password, "new").unwrap();
+    let with_new_password = print(&here);
+    assert_ne!(with_new_password, first);
+    let mut changed = document();
+    changed.profiles[0].settings.host = Some("other.lan".into());
+    save_profiles(&here.path, &changed).unwrap();
+    assert_ne!(print(&here), with_new_password);
+}

@@ -144,7 +144,16 @@ The files can be edited by hand, and a change is read at once. A `profile.toml` 
 
 After an update or an import, an `ssh-profiles.toml` beside the settings files is converted into the directory on start and kept as `ssh-profiles.toml.bak`. One that cannot be read stays as it is: Settings > SSH profiles shows the error, and changes to profiles are not saved until the file is repaired and ZapNG restarted. The layout, the conversion and the sync are described in full in [Where SSH profiles and host memory are kept](design/ssh-profile-storage.md).
 
-Settings > Cloud Sync keeps the profiles, their secrets and the host memories in a secret gist on GitHub or Gitee, the secrets and the memories encrypted. Upload overwrites the gist and Download replaces every local profile and memory; neither can be undone.
+Settings > Cloud Sync keeps the profiles, their secrets and the host memories in one of these:
+
+| Sync Platform | Where | Encrypted |
+|---------------|-------|-----------|
+| GitHub, Gitee | A secret gist | The secrets and the memories |
+| Drive storage | The storage set up for [Drive sync](drive-sync.md#storage) (S3, WebDAV or a gist), whether Drive sync is on or off | Everything, with the sync passphrase |
+
+With Drive storage, a new device needs only the storage's settings and the passphrase: save them under Drive sync, choose Drive storage as the platform, and click Download.
+
+Upload overwrites what is stored there and Download replaces every local profile and memory; neither can be undone. With Auto Sync on, a change is uploaded by itself, and what other devices uploaded is downloaded when ZapNG starts. Where the profiles changed on two devices, ZapNG asks instead of replacing either.
 
 <a id="host-memory"></a>
 

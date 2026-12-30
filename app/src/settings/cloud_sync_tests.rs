@@ -19,6 +19,10 @@ fn test_sync_platform_to_sync() {
         SyncPlatformSetting::Gitee.to_sync_platform(),
         zap_ng_sync::SyncPlatform::Gitee
     );
+    assert_eq!(
+        SyncPlatformSetting::DriveStorage.to_sync_platform(),
+        zap_ng_sync::SyncPlatform::DriveStorage
+    );
 }
 
 #[test]
@@ -67,7 +71,11 @@ fn test_sync_platform_deserialization_invalid() {
 
 #[test]
 fn test_sync_platform_roundtrip() {
-    for platform in [SyncPlatformSetting::GitHub, SyncPlatformSetting::Gitee] {
+    for platform in [
+        SyncPlatformSetting::GitHub,
+        SyncPlatformSetting::Gitee,
+        SyncPlatformSetting::DriveStorage,
+    ] {
         let json = serde_json::to_string(&platform).unwrap();
         let parsed: SyncPlatformSetting = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, platform);

@@ -20,6 +20,7 @@ fn test_sync_platform_label() {
 fn test_sync_platform_to_db_str() {
     assert_eq!(SyncPlatform::GitHub.to_db_str(), "github");
     assert_eq!(SyncPlatform::Gitee.to_db_str(), "gitee");
+    assert_eq!(SyncPlatform::DriveStorage.to_db_str(), "drive_storage");
 }
 
 #[test]

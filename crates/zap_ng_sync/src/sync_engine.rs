@@ -10,7 +10,7 @@
 
 use chrono::Utc;
 
-use crate::gist_client::GistOps;
+use crate::gist_client::{GistClientError, GistOps};
 use crate::types::*;
 
 /// 数据提供者 trait，各业务模块实现此 trait 接入同步
@@ -21,8 +21,74 @@ pub trait SyncDataProvider: Send + Sync {
     /// 收集本地数据，返回该 section 的 JSON Value
     fn collect_data(&self, token: &str) -> Result<serde_json::Value, SyncEngineError>;
 
+    /// A fingerprint of the local data, the same for as long as neither the data nor `token` changes (what
+    /// [`Self::collect_data`] returns differs every time, since encryption does). `None` when there is no data here.
+    fn fingerprint(&self, token: &str) -> Result<Option<String>, SyncEngineError>;
+
     /// 将云端数据应用到本地
     fn apply_data(&self, token: &str, data: &serde_json::Value) -> Result<(), SyncEngineError>;
+}
+
+/// Where this device stands.
+struct Local {
+    /// The version it last synced.
+    version: i64,
+    /// The fingerprint of its data now, empty when it has none.
+    fingerprint: String,
+    /// Whether its data changed since it last synced.
+    changed: bool,
+}
+
+impl Local {
+    fn read(
+        token: &str,
+        providers: &[&dyn SyncDataProvider],
+        version_store: &dyn SyncVersionStore,
+    ) -> Result<Self, SyncEngineError> {
+        tokio::task::block_in_place(|| {
+            let fingerprint = fingerprint(token, providers)?;
+            let synced = version_store.get_synced_fingerprint()?.unwrap_or_default();
+            Ok(Self {
+                version: version_store.get_sync_version()?,
+                changed: fingerprint != synced,
+                fingerprint,
+            })
+        })
+    }
+}
+
+fn fingerprint(
+    token: &str,
+    providers: &[&dyn SyncDataProvider],
+) -> Result<String, SyncEngineError> {
+    let mut parts = Vec::new();
+    for provider in providers {
+        if let Some(fingerprint) = provider.fingerprint(token)? {
+            parts.push(format!("{}={fingerprint}", provider.section_key()));
+        }
+    }
+    Ok(parts.join(" "))
+}
+
+/// Notes that this device now has what is stored as `version`.
+fn note_synced(
+    version_store: &dyn SyncVersionStore,
+    version: i64,
+    fingerprint: &str,
+    platform: SyncPlatform,
+) -> Result<(), SyncEngineError> {
+    tokio::task::block_in_place(|| {
+        version_store.set_sync_version(version)?;
+        version_store.set_synced_fingerprint(fingerprint)?;
+        version_store.update_sync_meta(&Utc::now().to_rfc3339(), platform.to_db_str())
+    })
+}
+
+fn client_error(error: GistClientError) -> SyncEngineError {
+    match error {
+        GistClientError::Store(detail) => SyncEngineError::Store(detail),
+        error => SyncEngineError::Gist(error.to_string()),
+    }
 }
 
 /// 同步引擎，负责上传/下载同步数据到 Gist
@@ -36,7 +102,7 @@ impl<C: GistOps> SyncEngine<C> {
         Self { client }
     }
 
-    /// 上传数据到指定平台
+    /// 上传数据到指定平台. A change made here since the last sync makes a new version.
     pub async fn upload(
         &self,
         platform: SyncPlatform,
@@ -44,7 +110,8 @@ impl<C: GistOps> SyncEngine<C> {
         providers: &[&dyn SyncDataProvider],
         version_store: &dyn SyncVersionStore,
     ) -> Result<SyncResult, SyncEngineError> {
-        let local_version = tokio::task::block_in_place(|| version_store.get_sync_version())?;
+        let local = Local::read(token, providers, version_store)?;
+        let new_version = local.version + i64::from(local.changed);
 
         let mut sections = serde_json::Map::new();
         for provider in providers {
@@ -53,7 +120,7 @@ impl<C: GistOps> SyncEngine<C> {
         }
 
         let sync_data = SyncData {
-            version: local_version,
+            version: new_version,
             synced_at: Utc::now().to_rfc3339(),
             sections,
         };
@@ -67,50 +134,48 @@ impl<C: GistOps> SyncEngine<C> {
             .client
             .find_gist(platform, token_owned.clone())
             .await
-            .map_err(|e| SyncEngineError::Gist(e.to_string()))?
+            .map_err(client_error)?
         {
             let remote_content = self
                 .client
                 .get_gist_content(platform, token_owned.clone(), gist_id.clone())
                 .await
-                .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+                .map_err(client_error)?;
             let remote_data: SyncData = serde_json::from_str(&remote_content)
                 .map_err(|e| SyncEngineError::Serialization(e.to_string()))?;
 
-            // 严格 > 才算冲突;== 表示本地与远程同处一个版本,无需重复上传
-            if remote_data.version > local_version {
+            // 严格 > 才算冲突;== 表示本地与远程同处一个版本,没有本地改动时无需重复上传
+            if remote_data.version > local.version {
                 return Ok(SyncResult::Conflict {
-                    local_version,
+                    local_version: local.version,
                     remote_version: remote_data.version,
                 });
             }
-            if remote_data.version == local_version {
+            if remote_data.version == local.version && !local.changed {
                 return Ok(SyncResult::AlreadyUpToDate {
-                    version: local_version,
+                    version: local.version,
                 });
             }
 
             self.client
                 .update_gist(platform, token_owned, gist_id, content)
                 .await
-                .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+                .map_err(client_error)?;
         } else {
             self.client
                 .create_gist(platform, token_owned, content)
                 .await
-                .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+                .map_err(client_error)?;
         }
 
-        tokio::task::block_in_place(|| {
-            version_store.update_sync_meta(&Utc::now().to_rfc3339(), platform.to_db_str())
-        })?;
+        note_synced(version_store, new_version, &local.fingerprint, platform)?;
         Ok(SyncResult::Success {
-            version: local_version,
+            version: new_version,
             platform,
         })
     }
 
-    /// 从指定平台下载数据
+    /// 从指定平台下载数据. What is here is replaced, also where it changed since the last sync.
     pub async fn download(
         &self,
         platform: SyncPlatform,
@@ -118,20 +183,45 @@ impl<C: GistOps> SyncEngine<C> {
         providers: &[&dyn SyncDataProvider],
         version_store: &dyn SyncVersionStore,
     ) -> Result<SyncResult, SyncEngineError> {
+        self.download_as(platform, token, providers, version_store, true)
+            .await
+    }
+
+    /// The download nobody asked for, of the automatic sync: a change made here since the last sync is not
+    /// replaced but told as a conflict.
+    pub async fn download_unless_changed(
+        &self,
+        platform: SyncPlatform,
+        token: &str,
+        providers: &[&dyn SyncDataProvider],
+        version_store: &dyn SyncVersionStore,
+    ) -> Result<SyncResult, SyncEngineError> {
+        self.download_as(platform, token, providers, version_store, false)
+            .await
+    }
+
+    async fn download_as(
+        &self,
+        platform: SyncPlatform,
+        token: &str,
+        providers: &[&dyn SyncDataProvider],
+        version_store: &dyn SyncVersionStore,
+        replaces_changes: bool,
+    ) -> Result<SyncResult, SyncEngineError> {
         let token_owned = token.to_string();
 
         let gist_id = self
             .client
             .find_gist(platform, token_owned.clone())
             .await
-            .map_err(|e| SyncEngineError::Gist(e.to_string()))?
-            .ok_or_else(|| SyncEngineError::Gist("Gist not found".to_string()))?;
+            .map_err(client_error)?
+            .ok_or(SyncEngineError::NothingStored)?;
 
         let remote_content = self
             .client
             .get_gist_content(platform, token_owned, gist_id)
             .await
-            .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+            .map_err(client_error)?;
         let remote_data: SyncData = serde_json::from_str(&remote_content)
             .map_err(|e| SyncEngineError::Serialization(e.to_string()))?;
 
@@ -143,6 +233,13 @@ impl<C: GistOps> SyncEngine<C> {
             });
         }
 
+        if !replaces_changes && Local::read(token, providers, version_store)?.changed {
+            return Ok(SyncResult::Conflict {
+                local_version,
+                remote_version: remote_data.version,
+            });
+        }
+
         for provider in providers {
             let key = provider.section_key();
             if let Some(section_data) = remote_data.sections.get(key) {
@@ -150,10 +247,8 @@ impl<C: GistOps> SyncEngine<C> {
             }
         }
 
-        tokio::task::block_in_place(|| version_store.set_sync_version(remote_data.version))?;
-        tokio::task::block_in_place(|| {
-            version_store.update_sync_meta(&Utc::now().to_rfc3339(), platform.to_db_str())
-        })?;
+        let fingerprint = tokio::task::block_in_place(|| fingerprint(token, providers))?;
+        note_synced(version_store, remote_data.version, &fingerprint, platform)?;
 
         Ok(SyncResult::Success {
             version: remote_data.version,
@@ -169,7 +264,8 @@ impl<C: GistOps> SyncEngine<C> {
         providers: &[&dyn SyncDataProvider],
         version_store: &dyn SyncVersionStore,
     ) -> Result<SyncResult, SyncEngineError> {
-        let local_version = tokio::task::block_in_place(|| version_store.get_sync_version())?;
+        let local = Local::read(token, providers, version_store)?;
+        let local_version = local.version;
 
         let mut sections = serde_json::Map::new();
         for provider in providers {
@@ -184,7 +280,7 @@ impl<C: GistOps> SyncEngine<C> {
             .client
             .find_gist(platform, token_owned.clone())
             .await
-            .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+            .map_err(client_error)?;
 
         // 确定远程版本号
         let remote_version = if let Some(ref gid) = gist_id {
@@ -192,7 +288,7 @@ impl<C: GistOps> SyncEngine<C> {
                 .client
                 .get_gist_content(platform, token_owned.clone(), gid.clone())
                 .await
-                .map_err(|e| SyncEngineError::Gist(e.to_string()))?;
+                .map_err(client_error)?;
             let remote_data: SyncData = serde_json::from_str(&remote_content)
                 .map_err(|e| SyncEngineError::Serialization(e.to_string()))?;
             Some(remote_data.version)
@@ -240,12 +336,14 @@ impl<C: GistOps> SyncEngine<C> {
                     )
                 }
             };
-            return Err(SyncEngineError::Gist(format!("{e}{rollback_msg}")));
+            let message = format!("{e}{rollback_msg}");
+            return Err(match e {
+                GistClientError::Store(_) => SyncEngineError::Store(message),
+                _ => SyncEngineError::Gist(message),
+            });
         }
 
-        tokio::task::block_in_place(|| {
-            version_store.update_sync_meta(&Utc::now().to_rfc3339(), platform.to_db_str())
-        })?;
+        note_synced(version_store, new_version, &local.fingerprint, platform)?;
 
         Ok(SyncResult::Success {
             version: new_version,

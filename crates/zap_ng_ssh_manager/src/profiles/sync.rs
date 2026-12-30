@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zap_ng_sync::{SyncDataProvider, SyncEngineError, crypto};
+use zeroize::Zeroizing;
 
 use super::command::key_path;
 use super::document::ProfilesDocument;
@@ -163,16 +165,16 @@ impl<S> ProfilesSyncProvider<S> {
     }
 }
 
-fn provider_error(error: impl std::fmt::Display) -> SyncEngineError {
-    SyncEngineError::Provider(error.to_string())
+/// What is synced, as it is here.
+struct LocalProfiles {
+    document: ProfilesDocument,
+    secrets: Vec<(String, SecretKind, Zeroizing<String>)>,
+    /// The memory files that are not empty, by [`MemoryOwner::key`].
+    memories: BTreeMap<String, String>,
 }
 
-impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
-    fn section_key(&self) -> &str {
-        SECTION_KEY
-    }
-
-    fn collect_data(&self, token: &str) -> Result<serde_json::Value, SyncEngineError> {
+impl<S: SshSecretStore> ProfilesSyncProvider<S> {
+    fn read(&self) -> Result<LocalProfiles, SyncEngineError> {
         if let Some(reason) = &self.not_converted
             && !self.path.exists()
         {
@@ -188,38 +190,95 @@ impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
                     "Failed to read the keychain: {error}. Unlock the keychain, then retry the upload."
                 ))
             })?;
-            let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
-                continue;
-            };
-            secrets.push(SyncedSecret {
-                owner,
-                kind: kind_name(kind).to_string(),
-                value: crypto::encrypt(token, &secret)
-                    .map_err(|error| SyncEngineError::Crypto(error.to_string()))?,
-            });
+            if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
+                secrets.push((owner, kind, secret));
+            }
         }
         let (store, _) = ProfileStore::open(&self.path);
-        let mut memories = Vec::new();
+        let mut memories = BTreeMap::new();
         for owner in store.memory_owners() {
             let Some(path) = store.memory_path_of(&owner) else {
                 continue;
             };
             let text = read_memory(&path);
-            if text.trim().is_empty() {
-                continue;
+            if !text.trim().is_empty() {
+                memories.insert(owner.key(), text);
             }
+        }
+        Ok(LocalProfiles {
+            document,
+            secrets,
+            memories,
+        })
+    }
+}
+
+fn provider_error(error: impl std::fmt::Display) -> SyncEngineError {
+    SyncEngineError::Provider(error.to_string())
+}
+
+impl<S: SshSecretStore> SyncDataProvider for ProfilesSyncProvider<S> {
+    fn section_key(&self) -> &str {
+        SECTION_KEY
+    }
+
+    fn collect_data(&self, token: &str) -> Result<serde_json::Value, SyncEngineError> {
+        let local = self.read()?;
+        let encrypt = |text: &str| {
+            crypto::encrypt(token, text).map_err(|error| SyncEngineError::Crypto(error.to_string()))
+        };
+        let mut secrets = Vec::new();
+        for (owner, kind, secret) in local.secrets {
+            secrets.push(SyncedSecret {
+                owner,
+                kind: kind_name(kind).to_string(),
+                value: encrypt(&secret)?,
+            });
+        }
+        let mut memories = Vec::new();
+        for (owner, text) in local.memories {
             memories.push(SyncedMemory {
-                owner: owner.key(),
-                value: crypto::encrypt(token, &text)
-                    .map_err(|error| SyncEngineError::Crypto(error.to_string()))?,
+                owner,
+                value: encrypt(&text)?,
             });
         }
         serde_json::to_value(SyncedProfiles {
-            document,
+            document: local.document,
             secrets,
             memories: Some(memories),
         })
         .map_err(provider_error)
+    }
+
+    fn fingerprint(&self, token: &str) -> Result<Option<String>, SyncEngineError> {
+        let local = self.read()?;
+        if local.document == ProfilesDocument::default() && local.memories.is_empty() {
+            return Ok(None);
+        }
+        // The fingerprint is kept outside the keychain, so it starts with the token: nobody without it can
+        // try passwords against it. A new token also makes the secrets upload again, encrypted with it.
+        let mut hash = Sha256::new();
+        hash.update(Sha256::digest(token.as_bytes()));
+        let mut add = |part: &[u8]| {
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
+        };
+        add(&serde_json::to_vec(&local.document).map_err(provider_error)?);
+        for (owner, kind, secret) in &local.secrets {
+            add(owner.as_bytes());
+            add(kind_name(*kind).as_bytes());
+            add(secret.as_bytes());
+        }
+        for (owner, text) in &local.memories {
+            add(owner.as_bytes());
+            add(text.as_bytes());
+        }
+        Ok(Some(
+            hash.finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        ))
     }
 
     fn apply_data(&self, token: &str, data: &serde_json::Value) -> Result<(), SyncEngineError> {

@@ -50,6 +50,30 @@ impl SyncMetaRepository {
         Ok(())
     }
 
+    /// The fingerprint of the profiles as they were last synced.
+    pub fn get_synced_fingerprint(
+        conn: &mut SqliteConnection,
+    ) -> Result<Option<String>, SyncMetaError> {
+        let row: Option<SyncMetaRow> = sync_meta::table
+            .find("synced_fingerprint")
+            .first(conn)
+            .optional()?;
+        Ok(row.map(|r| r.value))
+    }
+
+    pub fn set_synced_fingerprint(
+        conn: &mut SqliteConnection,
+        fingerprint: &str,
+    ) -> Result<(), SyncMetaError> {
+        diesel::replace_into(sync_meta::table)
+            .values(NewSyncMeta {
+                key: "synced_fingerprint",
+                value: fingerprint,
+            })
+            .execute(conn)?;
+        Ok(())
+    }
+
     /// 获取上次同步时间
     pub fn get_last_sync_time(conn: &mut SqliteConnection) -> Result<String, SyncMetaError> {
         let row: Option<SyncMetaRow> = sync_meta::table
@@ -106,6 +130,16 @@ impl SyncVersionStore for DbVersionStore {
 
     fn update_sync_meta(&self, time: &str, platform: &str) -> Result<(), SyncEngineError> {
         with_conn(|c| Ok(SyncMetaRepository::update_sync_meta(c, time, platform)?))
+            .map_err(|e| SyncEngineError::VersionStore(e.to_string()))
+    }
+
+    fn get_synced_fingerprint(&self) -> Result<Option<String>, SyncEngineError> {
+        with_conn(|c| Ok(SyncMetaRepository::get_synced_fingerprint(c)?))
+            .map_err(|e| SyncEngineError::VersionStore(e.to_string()))
+    }
+
+    fn set_synced_fingerprint(&self, fingerprint: &str) -> Result<(), SyncEngineError> {
+        with_conn(|c| Ok(SyncMetaRepository::set_synced_fingerprint(c, fingerprint)?))
             .map_err(|e| SyncEngineError::VersionStore(e.to_string()))
     }
 }

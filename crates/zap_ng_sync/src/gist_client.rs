@@ -83,7 +83,7 @@ pub(crate) fn adoption_body(
     content: &str,
 ) -> serde_json::Value {
     match platform {
-        SyncPlatform::GitHub => json!({
+        SyncPlatform::GitHub | SyncPlatform::DriveStorage => json!({
             "description": GIST_DESCRIPTION,
             "files": { names.filename: { "filename": GIST_FILENAME } }
         }),
@@ -105,6 +105,8 @@ pub enum GistClientError {
     NoToken,
     #[error("API error: {status} {body}")]
     Api { status: u16, body: String },
+    #[error("{0}")]
+    Store(String),
 }
 
 /// Gist 操作 trait，支持真实客户端和测试 mock
@@ -185,7 +187,7 @@ impl GistClient {
     /// 构建认证头，GitHub 用 Bearer，Gitee 用 token 前缀
     fn auth_header(platform: SyncPlatform, token: &str) -> String {
         match platform {
-            SyncPlatform::GitHub => format!("Bearer {token}"),
+            SyncPlatform::GitHub | SyncPlatform::DriveStorage => format!("Bearer {token}"),
             SyncPlatform::Gitee => format!("token {token}"),
         }
     }
@@ -316,7 +318,7 @@ impl GistClient {
         names: GistNames,
     ) -> Result<(), GistClientError> {
         let content = match platform {
-            SyncPlatform::GitHub => String::new(),
+            SyncPlatform::GitHub | SyncPlatform::DriveStorage => String::new(),
             SyncPlatform::Gitee => {
                 self.get_file_content(platform, token, gist_id, names.filename)
                     .await?

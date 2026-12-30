@@ -23,8 +23,11 @@ use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 use zap_ng_ssh_manager::profiles::sync::ProfilesSyncProvider;
 use zap_ng_ssh_manager::{DbVersionStore, KeychainSecretStore, SyncMetaRepository, with_conn};
+use zap_ng_sync::store::AnyStore;
+use zap_ng_sync::store::encrypted::EncryptedStore;
 use zap_ng_sync::{
-    GistClient, GistClientError, SyncEngine, SyncEngineError, SyncPlatform, SyncResult,
+    GistClient, GistClientError, StoreDocument, SyncClient, SyncEngine, SyncEngineError,
+    SyncPlatform, SyncResult,
 };
 
 use super::SettingsSection;
@@ -58,6 +61,10 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
         SyncEngineError::Gist(detail) => {
             crate::t!("cloud-sync-error-gist", detail = detail.clone())
         }
+        SyncEngineError::Store(detail) => {
+            crate::t!("cloud-sync-error-store", detail = detail.clone())
+        }
+        SyncEngineError::NothingStored => crate::t!("cloud-sync-error-nothing-stored"),
         SyncEngineError::Provider(detail) => {
             crate::t!("cloud-sync-error-provider", detail = detail.clone())
         }
@@ -71,14 +78,61 @@ fn localize_sync_error(error: &SyncEngineError) -> String {
 }
 
 /// 同 [`localize_sync_error`],但针对 Gist 客户端错误(token 校验路径直接展示给用户)。
-/// The engine that syncs with the account's gist. Where the user chose so when importing a Zap
-/// install, the gist Zap synced to is renamed or copied to be ZapNG's at the first sync.
-fn sync_engine() -> SyncEngine<GistClient> {
+/// The engine that syncs with the storage of Drive sync, where `drive` says how to open it, and
+/// otherwise with the account's gist. Where the user chose so when importing a Zap install, the
+/// gist Zap synced to is renamed or copied to be ZapNG's at the first sync.
+async fn sync_engine(
+    drive: Option<DriveSyncConfig>,
+) -> Result<SyncEngine<SyncClient<EncryptedStore<AnyStore>>>, String> {
+    if let Some(drive) = drive {
+        let store = drive
+            .open_encrypted()
+            .await
+            .map_err(|e| localize_sync_error(&SyncEngineError::Store(e.to_string())))?;
+        return Ok(SyncEngine::with_client(SyncClient::Store(
+            StoreDocument::new(store),
+        )));
+    }
     let client = GistClient::new(client_builder());
-    SyncEngine::with_client(match crate::plugins::zap_gist_takeover() {
-        Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
-        None => client,
+    Ok(SyncEngine::with_client(SyncClient::Gist(
+        match crate::plugins::zap_gist_takeover() {
+            Some(how) => client.taking_over(zap_ng_sync::ZAP_GIST, how),
+            None => client,
+        },
+    )))
+}
+
+/// Held while a sync runs. Every window has a page of its own that uploads a change by itself, and
+/// each of them has to see what the one before it uploaded.
+static SYNC_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// How to open the storage a sync with `platform` goes to, where that is Drive sync's. Its
+/// passphrase is `token`, read together with the platform.
+fn drive_config(ctx: &AppContext, platform: SyncPlatform, token: &str) -> Option<DriveSyncConfig> {
+    (platform == SyncPlatform::DriveStorage).then(|| DriveSyncConfig {
+        passphrase: token.to_string(),
+        ..DriveSyncConfig::from_app(ctx)
     })
+}
+
+/// The keychain entry of what a sync with `platform` needs: the access token, or the sync
+/// passphrase, which is Drive sync's and only changed with its settings.
+fn token_key(platform: SyncPlatform) -> &'static str {
+    match platform {
+        SyncPlatform::GitHub => GITHUB_TOKEN_KEY,
+        SyncPlatform::Gitee => GITEE_TOKEN_KEY,
+        SyncPlatform::DriveStorage => DRIVE_PASSPHRASE_KEY,
+    }
+}
+
+fn missing_token_message(platform: SyncPlatform) -> String {
+    match platform {
+        SyncPlatform::DriveStorage => crate::t!("settings-drive-sync-error-missing-passphrase"),
+        SyncPlatform::GitHub | SyncPlatform::Gitee => crate::t!(
+            "settings-cloud-sync-token-not-configured",
+            platform = platform.label().to_string()
+        ),
+    }
 }
 
 /// The synced section that carries the SSH profiles and their secrets.
@@ -102,6 +156,9 @@ fn localize_gist_error(error: &GistClientError) -> String {
             status = status.to_string(),
             body = body.clone()
         ),
+        GistClientError::Store(detail) => {
+            crate::t!("cloud-sync-error-store", detail = detail.clone())
+        }
     }
 }
 
@@ -300,15 +357,12 @@ fn sync_from_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyn
 /// 从 CloudSyncTokenStore 加载当前平台的 Token 到编辑器
 fn load_token_from_store(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSyncPageView>) {
     let platform = *CloudSyncSettings::as_ref(ctx).sync_platform.value();
-    let key = match platform {
-        SyncPlatformSetting::GitHub => GITHUB_TOKEN_KEY,
-        SyncPlatformSetting::Gitee => GITEE_TOKEN_KEY,
-    };
-    let token = CloudSyncTokenStore::as_ref(ctx)
-        .get(key)
-        .unwrap_or("")
-        .to_string();
+    let mut token = current_token(ctx);
     me.has_valid_token = !token.is_empty();
+    if platform == SyncPlatformSetting::DriveStorage {
+        // The passphrase is shown with the settings of Drive sync alone.
+        token.clear();
+    }
     me.token_editor.update(ctx, |editor, ctx| {
         if editor.buffer_text(ctx) != token {
             editor.set_buffer_text(&token, ctx);
@@ -326,12 +380,8 @@ fn current_token(ctx: &AppContext) -> String {
 /// 用于 force_upload 重新捕获场景:必须读取冲突所属 platform 的 token,
 /// 而非用户在冲突期间可能切换到的新 platform。
 fn token_for_platform(ctx: &AppContext, platform: SyncPlatform) -> String {
-    let key = match platform {
-        SyncPlatform::GitHub => GITHUB_TOKEN_KEY,
-        SyncPlatform::Gitee => GITEE_TOKEN_KEY,
-    };
     CloudSyncTokenStore::as_ref(ctx)
-        .get(key)
+        .get(token_key(platform))
         .unwrap_or("")
         .to_string()
 }
@@ -436,6 +486,7 @@ fn save_drive_settings(me: &mut CloudSyncPageView, ctx: &mut ViewContext<CloudSy
         store.set(DRIVE_GIST_TOKEN_KEY, gist_token, ctx);
         store.set(DRIVE_PASSPHRASE_KEY, passphrase, ctx);
     });
+    me.has_valid_token = !current_token(ctx).is_empty();
 }
 
 impl CloudSyncPageView {
@@ -447,11 +498,15 @@ impl CloudSyncPageView {
                 vec![
                     DropdownItem::new(
                         SyncPlatformSetting::GitHub.label(),
-                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::GitHub),
+                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::GitHub),
                     ),
                     DropdownItem::new(
                         SyncPlatformSetting::Gitee.label(),
-                        CloudSyncPageAction::SetDriveGistPlatform(SyncPlatformSetting::Gitee),
+                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::Gitee),
+                    ),
+                    DropdownItem::new(
+                        SyncPlatformSetting::DriveStorage.label(),
+                        CloudSyncPageAction::SetPlatform(SyncPlatformSetting::DriveStorage),
                     ),
                 ],
                 ctx,
@@ -521,7 +576,7 @@ impl CloudSyncPageView {
         );
 
         let mut me = Self {
-            page: PageType::new_monolith(CloudSyncPageWidget, None, false),
+            page: PageType::new_monolith(CloudSyncPageWidget, None, true),
             platform_dropdown,
             token_editor,
             save_state: MouseStateHandle::default(),
@@ -585,87 +640,7 @@ impl CloudSyncPageView {
 
         me.refresh_sync_cache();
         // 启动时自动下载：如果 auto_sync 启用且有有效 token，异步下载
-        {
-            let auto_sync_enabled = *CloudSyncSettings::as_ref(ctx).auto_sync.value();
-            if auto_sync_enabled {
-                let platform = *CloudSyncSettings::as_ref(ctx).sync_platform.value();
-                let key = match platform {
-                    SyncPlatformSetting::GitHub => GITHUB_TOKEN_KEY,
-                    SyncPlatformSetting::Gitee => GITEE_TOKEN_KEY,
-                };
-                let token = CloudSyncTokenStore::as_ref(ctx)
-                    .get(key)
-                    .unwrap_or("")
-                    .to_string();
-                if !token.is_empty() {
-                    let sync_platform = platform.to_sync_platform();
-                    let spawn_token = token.clone();
-                    // 预先保存 conflict_token，与 spawn_download 模式一致
-                    me.conflict_token = token;
-                    // 设置 Syncing 状态，让 is_syncing 守卫生效，防止并发同步
-                    me.sync_state = SyncState::Syncing {
-                        platform: sync_platform,
-                        direction: SyncDirection::Download,
-                    };
-                    ctx.spawn(
-                        async move {
-                            let engine = sync_engine();
-                            let provider = ssh_profiles_provider();
-                            let version_store = DbVersionStore;
-                            engine
-                                .download(sync_platform, &spawn_token, &[&provider], &version_store)
-                                .await
-                                .map_err(|e| localize_sync_error(&e))
-                        },
-                        move |view, result, ctx| {
-                            match &result {
-                                Ok(SyncResult::Success { .. }) => {
-                                    // The watcher of the profiles' files may have read the
-                                    // download already; then no change is told now.
-                                    let changed = SshProfiles::handle(ctx)
-                                        .update(ctx, |profiles, ctx| profiles.reload(ctx));
-                                    view.suppress_auto_upload = u8::from(changed);
-                                    view.refresh_sync_cache();
-                                    ctx.notify();
-                                }
-                                Ok(SyncResult::Conflict {
-                                    local_version,
-                                    remote_version,
-                                }) => {
-                                    view.sync_state = SyncState::Conflict {
-                                        local_version: *local_version,
-                                        remote_version: *remote_version,
-                                        platform: sync_platform,
-                                    };
-                                    view.conflict_visible = true;
-                                    view.conflict_local_version = *local_version;
-                                    view.conflict_remote_version = *remote_version;
-                                    view.conflict_platform = sync_platform;
-                                    if view.conflict_token.is_empty() {
-                                        view.conflict_token =
-                                            token_for_platform(ctx, sync_platform);
-                                    }
-                                    ctx.notify();
-                                }
-                                Ok(SyncResult::AlreadyUpToDate { .. }) => {
-                                    // 非冲突结局：恢复 Idle 并清理 conflict_token
-                                    view.sync_state = SyncState::Idle;
-                                    view.conflict_token.clear();
-                                    ctx.notify();
-                                }
-                                Err(e) => {
-                                    // 非冲突结局：恢复 Failed 并清理 conflict_token
-                                    view.sync_state = SyncState::Failed { message: e.clone() };
-                                    view.conflict_token.clear();
-                                    log::warn!("Auto sync download failed: {e}");
-                                    ctx.notify();
-                                }
-                            }
-                        },
-                    );
-                }
-            }
-        }
+        me.start_auto_sync(ctx);
         sync_from_settings(&mut me, ctx);
         load_token_from_store(&mut me, ctx);
         me
@@ -902,12 +877,8 @@ impl CloudSyncPageView {
     /// 启动上传同步。token 由调用方在弹窗打开时捕获,保证与 platform 配对。
     fn spawn_upload(&mut self, platform: SyncPlatform, token: String, ctx: &mut ViewContext<Self>) {
         if token.is_empty() {
-            let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!(
-                    "settings-cloud-sync-token-not-configured",
-                    platform = label.to_string()
-                ),
+                message: missing_token_message(platform),
             };
             ctx.notify();
             return;
@@ -922,10 +893,12 @@ impl CloudSyncPageView {
         };
         ctx.notify();
 
+        let drive = drive_config(ctx, platform, &token);
         let spawn_token = token;
         ctx.spawn(
             async move {
-                let engine = sync_engine();
+                let _turn = SYNC_TURN.lock().await;
+                let engine = sync_engine(drive).await?;
                 let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
@@ -955,12 +928,8 @@ impl CloudSyncPageView {
     ) {
         let token = spawn_token;
         if token.is_empty() {
-            let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!(
-                    "settings-cloud-sync-token-not-configured",
-                    platform = label.to_string()
-                ),
+                message: missing_token_message(platform),
             };
             ctx.notify();
             return;
@@ -972,9 +941,11 @@ impl CloudSyncPageView {
         };
         ctx.notify();
 
+        let drive = drive_config(ctx, platform, &token);
         ctx.spawn(
             async move {
-                let engine = sync_engine();
+                let _turn = SYNC_TURN.lock().await;
+                let engine = sync_engine(drive).await?;
                 let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
@@ -1003,12 +974,8 @@ impl CloudSyncPageView {
         ctx: &mut ViewContext<Self>,
     ) {
         if token.is_empty() {
-            let label = platform.label();
             self.sync_state = SyncState::Failed {
-                message: crate::t!(
-                    "settings-cloud-sync-token-not-configured",
-                    platform = label.to_string()
-                ),
+                message: missing_token_message(platform),
             };
             ctx.notify();
             return;
@@ -1020,9 +987,11 @@ impl CloudSyncPageView {
         };
         ctx.notify();
 
+        let drive = drive_config(ctx, platform, &token);
         ctx.spawn(
             async move {
-                let engine = sync_engine();
+                let _turn = SYNC_TURN.lock().await;
+                let engine = sync_engine(drive).await?;
                 let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
@@ -1064,6 +1033,73 @@ impl CloudSyncPageView {
         }
     }
 
+    /// Brings this device up to date when the automatic sync starts, at startup and when it is
+    /// turned on: what another device uploaded is downloaded, then what changed here while
+    /// nothing was synced, such as without a network, is uploaded.
+    fn start_auto_sync(&mut self, ctx: &mut ViewContext<Self>) {
+        if !*CloudSyncSettings::as_ref(ctx).auto_sync.value() {
+            return;
+        }
+        let platform = CloudSyncSettings::as_ref(ctx)
+            .sync_platform
+            .value()
+            .to_sync_platform();
+        let token = current_token(ctx);
+        if token.is_empty() {
+            return;
+        }
+        let drive = drive_config(ctx, platform, &token);
+        // 预先保存 conflict_token，与 spawn_download 模式一致
+        self.conflict_token = token.clone();
+        // 设置 Syncing 状态，让 is_syncing 守卫生效，防止并发同步
+        self.sync_state = SyncState::Syncing {
+            platform,
+            direction: SyncDirection::Download,
+        };
+        ctx.spawn(
+            async move {
+                let _turn = SYNC_TURN.lock().await;
+                let engine = sync_engine(drive).await?;
+                let provider = ssh_profiles_provider();
+                let downloaded = engine
+                    .download_unless_changed(platform, &token, &[&provider], &DbVersionStore)
+                    .await;
+                match downloaded {
+                    Ok(result) => Ok(Some(result)),
+                    Err(SyncEngineError::NothingStored) => Ok(None),
+                    Err(e) => Err(localize_sync_error(&e)),
+                }
+            },
+            move |view, result, ctx| match result {
+                Ok(None | Some(SyncResult::AlreadyUpToDate { .. })) => {
+                    view.sync_state = SyncState::Idle;
+                    view.conflict_token.clear();
+                    view.spawn_auto_upload(ctx);
+                    ctx.notify();
+                }
+                Ok(Some(result)) => view.handle_action(
+                    &CloudSyncPageAction::SyncComplete {
+                        platform,
+                        direction: SyncDirection::Download,
+                        result: Ok(result),
+                    },
+                    ctx,
+                ),
+                Err(e) => {
+                    log::warn!("Auto sync download failed: {e}");
+                    view.handle_action(
+                        &CloudSyncPageAction::SyncComplete {
+                            platform,
+                            direction: SyncDirection::Download,
+                            result: Err(e),
+                        },
+                        ctx,
+                    );
+                }
+            },
+        );
+    }
+
     /// 防抖自动上传：2 秒延迟后执行
     fn spawn_auto_upload(&mut self, ctx: &mut ViewContext<Self>) {
         let auto_sync_enabled = *CloudSyncSettings::as_ref(ctx).auto_sync.value();
@@ -1092,11 +1128,13 @@ impl CloudSyncPageView {
         self.conflict_token = token.clone();
 
         // 注意：不在防抖等待期设置 Syncing 状态，避免 2 秒延迟期间阻止手动同步操作
+        let drive = drive_config(ctx, platform, &token);
         let spawn_token = token;
         ctx.spawn(
             async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                let engine = sync_engine();
+                let _turn = SYNC_TURN.lock().await;
+                let engine = sync_engine(drive).await?;
                 let provider = ssh_profiles_provider();
                 let version_store = DbVersionStore;
                 engine
@@ -1141,7 +1179,7 @@ impl TypedActionView for CloudSyncPageView {
                 let value = self.token_editor.as_ref(ctx).buffer_text(ctx);
                 let platform_setting = *CloudSyncSettings::as_ref(ctx).sync_platform.value();
                 let platform = platform_setting.to_sync_platform();
-                if value.is_empty() {
+                if value.is_empty() || platform == SyncPlatform::DriveStorage {
                     ctx.notify();
                     return;
                 }
@@ -1181,10 +1219,7 @@ impl TypedActionView for CloudSyncPageView {
                     Ok(username) => {
                         let username = username.clone();
                         // 用派发时捕获的 platform / token 写 keychain,而非当前 context
-                        let key = match platform_setting {
-                            SyncPlatformSetting::GitHub => GITHUB_TOKEN_KEY,
-                            SyncPlatformSetting::Gitee => GITEE_TOKEN_KEY,
-                        };
+                        let key = token_key(platform_setting.to_sync_platform());
                         CloudSyncTokenStore::handle(ctx).update(
                             ctx,
                             |store: &mut CloudSyncTokenStore, ctx| {
@@ -1209,10 +1244,10 @@ impl TypedActionView for CloudSyncPageView {
             }
             CloudSyncPageAction::ClearToken => {
                 let platform = *CloudSyncSettings::as_ref(ctx).sync_platform.value();
-                let key = match platform {
-                    SyncPlatformSetting::GitHub => GITHUB_TOKEN_KEY,
-                    SyncPlatformSetting::Gitee => GITEE_TOKEN_KEY,
-                };
+                if platform == SyncPlatformSetting::DriveStorage {
+                    return;
+                }
+                let key = token_key(platform.to_sync_platform());
                 CloudSyncTokenStore::handle(ctx).update(
                     ctx,
                     |store: &mut CloudSyncTokenStore, ctx| {
@@ -1233,12 +1268,8 @@ impl TypedActionView for CloudSyncPageView {
                 let token = current_token(ctx);
                 // 早返回:token 为空时直接置 Failed,不弹只能失败的确认框 (PR #161 三轮 review)
                 if token.is_empty() {
-                    let label = platform.label();
                     self.sync_state = SyncState::Failed {
-                        message: crate::t!(
-                            "settings-cloud-sync-token-not-configured",
-                            platform = label.to_string()
-                        ),
+                        message: missing_token_message(platform),
                     };
                     ctx.notify();
                     return;
@@ -1258,12 +1289,8 @@ impl TypedActionView for CloudSyncPageView {
                     .to_sync_platform();
                 let token = current_token(ctx);
                 if token.is_empty() {
-                    let label = platform.label();
                     self.sync_state = SyncState::Failed {
-                        message: crate::t!(
-                            "settings-cloud-sync-token-not-configured",
-                            platform = label.to_string()
-                        ),
+                        message: missing_token_message(platform),
                     };
                     ctx.notify();
                     return;
@@ -1371,6 +1398,13 @@ impl TypedActionView for CloudSyncPageView {
                 CloudSyncSettings::handle(ctx).update(ctx, |settings, ctx| {
                     let _ = settings.auto_sync.set_value(!current, ctx);
                 });
+                let is_syncing = matches!(
+                    self.sync_state,
+                    SyncState::Syncing { .. } | SyncState::Validating
+                );
+                if !is_syncing {
+                    self.start_auto_sync(ctx);
+                }
                 ctx.notify();
             }
             CloudSyncPageAction::ToggleDriveSync => {
@@ -1636,15 +1670,33 @@ impl SettingsWidget for CloudSyncPageWidget {
             .with_child(clear_button)
             .finish();
 
-        content.add_child(render_body_item::<CloudSyncPageAction>(
-            crate::t!("settings-cloud-sync-token-label"),
-            None::<AdditionalInfo<CloudSyncPageAction>>,
-            LocalOnlyIconState::Hidden,
-            ToggleState::Enabled,
-            appearance,
-            input_area,
-            Some(crate::t!("settings-cloud-sync-token-description")),
-        ));
+        if *CloudSyncSettings::as_ref(_app).sync_platform.value()
+            == SyncPlatformSetting::DriveStorage
+        {
+            content.add_child(
+                Container::new(
+                    Text::new(
+                        crate::t!("settings-cloud-sync-drive-storage-note"),
+                        appearance.ui_font_family(),
+                        appearance.ui_font_body(),
+                    )
+                    .with_color(theme.nonactive_ui_text_color().into())
+                    .finish(),
+                )
+                .with_margin_bottom(12.)
+                .finish(),
+            );
+        } else {
+            content.add_child(render_body_item::<CloudSyncPageAction>(
+                crate::t!("settings-cloud-sync-token-label"),
+                None::<AdditionalInfo<CloudSyncPageAction>>,
+                LocalOnlyIconState::Hidden,
+                ToggleState::Enabled,
+                appearance,
+                input_area,
+                Some(crate::t!("settings-cloud-sync-token-description")),
+            ));
+        }
 
         // 自动同步开关
         let auto_sync_enabled = *CloudSyncSettings::as_ref(_app).auto_sync.value();

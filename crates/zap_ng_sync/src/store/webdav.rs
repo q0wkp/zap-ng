@@ -156,6 +156,12 @@ fn etag(response: &reqwest::Response) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Whether `If-Match` can ever match this ETag: it compares strongly, so a weak one is always refused (RFC 7232
+/// 3.1). Apache gives a weak ETag to a file written within the last second.
+fn is_strong(etag: &str) -> bool {
+    !etag.starts_with("W/")
+}
+
 /// The version of a stored value: the SHA-256 of its bytes. ETags are not used for this, since some servers make
 /// them from the size and a modification time in whole seconds (wsgidav 4.4.1), so two writes of the same size
 /// within a second keep the same ETag.
@@ -197,7 +203,7 @@ impl WebDavStore {
         match (precondition, current) {
             (Precondition::Absent, None) => Ok(Some(("if-none-match", "*".to_string()))),
             (Precondition::Matches(v), Some((_, current, etag))) if *v == current => {
-                Ok(etag.map(|e| ("if-match", e)))
+                Ok(etag.filter(|e| is_strong(e)).map(|e| ("if-match", e)))
             }
             _ => Err(StoreError::Conflict),
         }
@@ -220,27 +226,33 @@ impl BlobStore for WebDavStore {
         precondition: Precondition,
     ) -> Result<Version, StoreError> {
         check_key(key)?;
-        let header = self.condition(key, &precondition).await?;
+        let mut header = self.condition(key, &precondition).await?;
         let version = version_of(&data);
-        for attempt in 0..2 {
+        let mut made_folders = false;
+        loop {
             let mut request = self.request(Method::PUT, self.url(key)?).body(data.clone());
             if let Some((name, value)) = &header {
                 request = request.header(*name, value);
             }
             let response = request.send().await?;
-            // 409 on PUT means a missing parent folder (RFC 4918 9.7.1).
-            if response.status() == StatusCode::CONFLICT && attempt == 0 {
-                self.make_parents(key).await?;
-                continue;
+            match response.status() {
+                status if status.is_success() => return Ok(version),
+                // 409 on PUT means a missing parent folder (RFC 4918 9.7.1). SabreDAV, which Nextcloud and
+                // ownCloud are built on, answers 404 instead.
+                StatusCode::CONFLICT | StatusCode::NOT_FOUND if !made_folders => {
+                    self.make_parents(key).await?;
+                    made_folders = true;
+                }
+                // The value may still be the one expected: a web server that compresses its answers changes
+                // the ETag it passes on (Apache adds `-gzip`), and the WebDAV server behind it then refuses
+                // its own ETag. The value is compared again, and written without the header if nothing changed.
+                StatusCode::PRECONDITION_FAILED if header.is_some() => {
+                    self.condition(key, &precondition).await?;
+                    header = None;
+                }
+                _ => return Err(failure(response).await),
             }
-            if !response.status().is_success() {
-                return Err(failure(response).await);
-            }
-            return Ok(version);
         }
-        Err(StoreError::Other(
-            "could not make the folders for the key".into(),
-        ))
     }
 
     async fn delete(&self, key: &str, precondition: Precondition) -> Result<(), StoreError> {
@@ -256,7 +268,12 @@ impl BlobStore for WebDavStore {
         if let Some((name, value)) = &header {
             request = request.header(*name, value);
         }
-        let response = request.send().await?;
+        let mut response = request.send().await?;
+        if response.status() == StatusCode::PRECONDITION_FAILED && header.is_some() {
+            // As for a write: the server may have refused its own ETag.
+            self.condition(key, &precondition).await?;
+            response = self.request(Method::DELETE, self.url(key)?).send().await?;
+        }
         let status = response.status();
         if status.is_success()
             || (status == StatusCode::NOT_FOUND && precondition == Precondition::Any)

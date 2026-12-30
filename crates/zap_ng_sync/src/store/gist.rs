@@ -64,7 +64,9 @@ impl GistStore {
 
     fn auth(&self) -> String {
         match self.platform {
-            SyncPlatform::GitHub => format!("Bearer {}", self.token),
+            SyncPlatform::GitHub | SyncPlatform::DriveStorage => {
+                format!("Bearer {}", self.token)
+            }
             SyncPlatform::Gitee => format!("token {}", self.token),
         }
     }

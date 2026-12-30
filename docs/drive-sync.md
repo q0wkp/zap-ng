@@ -43,6 +43,7 @@ Losing the passphrase loses the synced copy; your devices keep their own.
 | `keyinfo.json` | The salt, the iteration count and a check value for the passphrase, unencrypted |
 | `objects/<uid>.json` | One Drive object, encrypted; `<uid>` is a random id |
 | `unique/<hash>.json` | Which object holds a synced setting of a given name, encrypted |
+| `ssh/profiles.json` | The [SSH profiles](ssh.md#where-profiles-are-stored) with their secrets and host memories, encrypted; there only when they are synced to the Drive storage |
 
 ## How devices stay in step
 

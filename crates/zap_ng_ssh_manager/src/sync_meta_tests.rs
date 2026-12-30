@@ -19,6 +19,16 @@ fn sync_meta_set_and_get_version() {
 }
 
 #[test]
+fn sync_meta_keeps_the_fingerprint_of_the_last_sync() {
+    let mut conn = setup_in_memory();
+    let read = |conn: &mut _| SyncMetaRepository::get_synced_fingerprint(conn).unwrap();
+    assert_eq!(read(&mut conn), None);
+    SyncMetaRepository::set_synced_fingerprint(&mut conn, "a").unwrap();
+    SyncMetaRepository::set_synced_fingerprint(&mut conn, "b").unwrap();
+    assert_eq!(read(&mut conn).as_deref(), Some("b"));
+}
+
+#[test]
 fn sync_meta_last_sync_time_default_empty() {
     let mut conn = setup_in_memory();
     let time = SyncMetaRepository::get_last_sync_time(&mut conn).unwrap();

@@ -9,12 +9,15 @@ use crate::GistClientError;
 
 struct MockVersionStore {
     version: Mutex<i64>,
+    fingerprint: Mutex<Option<String>>,
 }
 
 impl MockVersionStore {
     fn new(v: i64) -> Self {
         Self {
             version: Mutex::new(v),
+            // What a [`MockProvider`] has: nothing changed since the last sync.
+            fingerprint: Mutex::new(Some("ssh=same".to_string())),
         }
     }
 }
@@ -28,6 +31,13 @@ impl SyncVersionStore for MockVersionStore {
         Ok(())
     }
     fn update_sync_meta(&self, _time: &str, _platform: &str) -> Result<(), SyncEngineError> {
+        Ok(())
+    }
+    fn get_synced_fingerprint(&self) -> Result<Option<String>, SyncEngineError> {
+        Ok(self.fingerprint.lock().unwrap().clone())
+    }
+    fn set_synced_fingerprint(&self, fingerprint: &str) -> Result<(), SyncEngineError> {
+        *self.fingerprint.lock().unwrap() = Some(fingerprint.to_string());
         Ok(())
     }
 }
@@ -131,6 +141,9 @@ impl SyncDataProvider for MockProvider {
     }
     fn collect_data(&self, _token: &str) -> Result<serde_json::Value, SyncEngineError> {
         Ok(serde_json::json!({"nodes": []}))
+    }
+    fn fingerprint(&self, _token: &str) -> Result<Option<String>, SyncEngineError> {
+        Ok(Some("same".to_string()))
     }
     fn apply_data(&self, _token: &str, _data: &serde_json::Value) -> Result<(), SyncEngineError> {
         Ok(())

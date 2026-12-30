@@ -882,6 +882,13 @@ if test "$WARP_IS_LOCAL_SHELL_SESSION" = "1"
         if test "$control_master_mode" = "yes"
             set -a probe_master_options -o ControlMaster=yes -o ControlPersist=60 $connection_options
             set owns_master true
+        else if test "$control_master_mode" = "auto"
+            # The probe makes the connection the session then goes over, as the ControlMaster auto
+            # of the destination says. It has to outlive the probe, also where ControlPersist is no.
+            set -a probe_master_options -o ControlMaster=auto $connection_options
+            if test (printf '%s\n' $ssh_config | command sed -n 's/^controlpersist //p') = "no"
+                set -a probe_master_options -o ControlPersist=5
+            end
         else
             set -a probe_master_options -o ControlMaster=no
         end

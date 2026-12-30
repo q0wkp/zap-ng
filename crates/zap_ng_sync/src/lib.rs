@@ -11,10 +11,12 @@
 pub mod crypto;
 pub mod gist_client;
 pub mod store;
+pub mod store_document;
 pub mod sync_engine;
 pub mod types;
 
 pub use crypto::CryptoError;
 pub use gist_client::{GistClient, GistClientError, GistNames, GistOps, Takeover, ZAP_GIST};
+pub use store_document::{StoreDocument, SyncClient};
 pub use sync_engine::{SyncDataProvider, SyncEngine};
 pub use types::*;

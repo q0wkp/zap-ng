@@ -1345,6 +1345,13 @@ if [ -z "$WARP_BOOTSTRAPPED" ]; then
             if [[ "$control_master_mode" == "yes" ]]; then
                 probe_master_options+=(-o ControlMaster=yes -o ControlPersist=60 "${connection_options[@]}")
                 owns_master="true"
+            elif [[ "$control_master_mode" == "auto" ]]; then
+                # The probe makes the connection the session then goes over, as the ControlMaster auto
+                # of the destination says. It has to outlive the probe, also where ControlPersist is no.
+                probe_master_options+=(-o ControlMaster=auto "${connection_options[@]}")
+                if [[ "$(printf '%s\n' "$ssh_config" | command -p sed -n 's/^controlpersist //p')" == "no" ]]; then
+                    probe_master_options+=(-o ControlPersist=5)
+                fi
             else
                 probe_master_options+=(-o ControlMaster=no)
             fi

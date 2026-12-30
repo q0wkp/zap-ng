@@ -86,6 +86,16 @@ impl DriveSyncConfig {
     }
 
     async fn open_store(self) -> Result<Arc<dyn ObjectClient>, StoreError> {
+        let store = self.open_encrypted().await?;
+        Ok(Arc::new(DriveObjectClient::new(
+            store,
+            crate::auth::TEST_USER_UID.to_string(),
+        )))
+    }
+
+    /// Opens the storage itself, encrypted with the sync passphrase. The SSH profiles are kept in it too, where
+    /// the user chose so, whether Drive sync is on or not. Call this off the main thread, as [`Self::open`].
+    pub async fn open_encrypted(self) -> Result<EncryptedStore<AnyStore>, StoreError> {
         let client = FollowingClient::new(ProxyConfig::client_builder)?;
         let http: HttpClient = Box::new(move || client.current());
         let backend = match self.backend {
@@ -109,15 +119,16 @@ impl DriveSyncConfig {
                 },
                 http,
             )?),
+            DriveSyncBackend::Gist if self.gist_platform == SyncPlatform::DriveStorage => {
+                return Err(StoreError::Config(
+                    "the gist platform must be git_hub or gitee".into(),
+                ));
+            }
             DriveSyncBackend::Gist => {
                 AnyStore::Gist(GistStore::new(self.gist_platform, self.gist_token, http))
             }
         };
-        let store = EncryptedStore::open(backend, &self.passphrase).await?;
-        Ok(Arc::new(DriveObjectClient::new(
-            store,
-            crate::auth::TEST_USER_UID.to_string(),
-        )))
+        EncryptedStore::open(backend, &self.passphrase).await
     }
 }
 

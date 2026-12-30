@@ -885,13 +885,14 @@ settings-network-test-failed-http = ❌ 接続失敗: {$error}
 
 # --- ANCHOR-SUB-CLOUD-SYNC (agent-settings-cloud-sync) ---
 # クラウド同期設定ページ
-settings-cloud-sync-description = GitHub Gist または Gitee Gist を介してクラウド同期を設定します。設定は暗号化され、シークレット Gist として保存されます。
+settings-cloud-sync-description = GitHub または Gitee のシークレット Gist、もしくは Drive 同期のストレージを使って、複数のデバイスで SSH プロファイルを同期します。Gist ではシークレットとホストのメモリのみ、Drive ストレージではすべてが暗号化されます。
 settings-cloud-sync-scope-note = 現在、SSH管理サーバーの設定データのみ同期しています。
 settings-cloud-sync-platform-label = 同期プラットフォーム
 settings-cloud-sync-platform-description = 同期に使用するクラウドサービスを選択
 settings-cloud-sync-token-label = アクセストークン
 settings-cloud-sync-token-description = gist 権限のある個人アクセストークン
 settings-cloud-sync-token-placeholder = アクセストークンを入力...
+settings-cloud-sync-drive-storage-note = プロファイルは、下の Drive 同期で設定したストレージに、その同期パスフレーズで暗号化して保存されます。Drive 同期自体はオフのままでかまいません。
 settings-cloud-sync-operations-header = 同期操作
 settings-cloud-sync-upload-label = アップロード
 settings-cloud-sync-download-label = ダウンロード
@@ -3782,6 +3783,8 @@ sftp-ops-error-no-credentials = 認証情報が見つかりません: { $detail 
 sftp-ops-error-cancelled = 転送がキャンセルされました
 cloud-sync-error-crypto = 暗号化エラー: { $detail }
 cloud-sync-error-gist = Gist エラー: { $detail }
+cloud-sync-error-store = ストレージエラー: { $detail }
+cloud-sync-error-nothing-stored = ストレージにはまだ何もアップロードされていません。先にプロファイルのあるデバイスからアップロードしてください。
 cloud-sync-error-provider = データプロバイダーエラー: { $detail }
 cloud-sync-error-serialization = シリアライズエラー: { $detail }
 cloud-sync-error-version-store = バージョンストアエラー: { $detail }

@@ -16,14 +16,17 @@ use thiserror::Error;
 pub enum SyncPlatform {
     GitHub,
     Gitee,
+    /// The storage Drive sync is set up with, encrypted with the sync passphrase.
+    DriveStorage,
 }
 
 impl SyncPlatform {
-    /// 获取平台 API 基础 URL
+    /// 获取平台 API 基础 URL. The Drive storage has none: it is reached through a [`BlobStore`](crate::store::BlobStore).
     pub fn base_url(&self) -> &str {
         match self {
             Self::GitHub => "https://api.github.com",
             Self::Gitee => "https://gitee.com/api/v5",
+            Self::DriveStorage => "",
         }
     }
 
@@ -32,6 +35,7 @@ impl SyncPlatform {
         match self {
             Self::GitHub => "GitHub",
             Self::Gitee => "Gitee",
+            Self::DriveStorage => "Drive storage",
         }
     }
 
@@ -40,6 +44,7 @@ impl SyncPlatform {
         match self {
             Self::GitHub => "github",
             Self::Gitee => "gitee",
+            Self::DriveStorage => "drive_storage",
         }
     }
 }
@@ -91,6 +96,12 @@ pub enum SyncEngineError {
     Crypto(String),
     #[error("Gist error: {0}")]
     Gist(String),
+    /// The Drive storage failed.
+    #[error("Storage error: {0}")]
+    Store(String),
+    /// There is no synced document yet.
+    #[error("Nothing has been uploaded yet")]
+    NothingStored,
     #[error("Data provider error: {0}")]
     Provider(String),
     #[error("Serialization error: {0}")]
@@ -107,6 +118,9 @@ pub trait SyncVersionStore: Send + Sync {
     fn set_sync_version(&self, version: i64) -> Result<(), SyncEngineError>;
     /// 更新同步元数据（时间、平台）
     fn update_sync_meta(&self, time: &str, platform: &str) -> Result<(), SyncEngineError>;
+    /// The fingerprint of what was last synced, by which a change made since is told. `None` before the first sync.
+    fn get_synced_fingerprint(&self) -> Result<Option<String>, SyncEngineError>;
+    fn set_synced_fingerprint(&self, fingerprint: &str) -> Result<(), SyncEngineError>;
 }
 
 #[cfg(test)]

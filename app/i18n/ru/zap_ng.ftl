@@ -940,13 +940,16 @@ settings-network-test-failed-http = ❌ Не удалось подключить
 
 # --- ANCHOR-SUB-CLOUD-SYNC (agent-settings-cloud-sync) ---
 # Cloud Sync settings page
-settings-cloud-sync-description = Настройте облачную синхронизацию через GitHub Gist или Gitee Gist. Ваши настройки будут зашифрованы и сохранены в секретный Gist.
+settings-cloud-sync-description = Синхронизируйте SSH-профили между устройствами через секретный Gist на GitHub или Gitee либо через хранилище синхронизации Drive. В Gist зашифрованы только секреты и память хостов, в хранилище Drive — всё.
 settings-cloud-sync-scope-note = Сейчас синхронизируются только конфигурации управляемых SSH-серверов.
 settings-cloud-sync-platform-label = Платформа синхронизации
 settings-cloud-sync-platform-description = Выберите облачный сервис для синхронизации
 settings-cloud-sync-token-label = Токен доступа
 settings-cloud-sync-token-description = Персональный токен доступа с областью действия gist
 settings-cloud-sync-token-placeholder = Введите токен доступа…
+settings-cloud-sync-drive-storage-note = Профили хранятся в хранилище, настроенном ниже в разделе синхронизации Drive, и зашифрованы её парольной фразой. Саму синхронизацию Drive можно не включать.
+cloud-sync-error-store = Ошибка хранилища: { $detail }
+cloud-sync-error-nothing-stored = В хранилище ещё ничего не загружено. Сначала выполните загрузку с устройства, на котором есть профили.
 settings-cloud-sync-operations-header = Операции синхронизации
 settings-cloud-sync-upload-label = Выгрузить
 settings-cloud-sync-download-label = Скачать

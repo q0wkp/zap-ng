@@ -1068,13 +1068,14 @@ settings-network-test-failed-http = ❌ 连接失败：{$error}
 
 # --- ANCHOR-SUB-CLOUD-SYNC (agent-settings-cloud-sync) ---
 # 云同步设置页面
-settings-cloud-sync-description = 通过 GitHub Gist 或 Gitee Gist 配置云同步。您的设置将被加密并存储为私密 Gist。
+settings-cloud-sync-description = 通过 GitHub 或 Gitee 的私密 Gist，或通过 Drive 同步的存储，在多台设备间同步 SSH 配置。Gist 中仅密钥和主机记忆被加密，Drive 存储中的全部内容均被加密。
 settings-cloud-sync-scope-note = 当前仅同步 SSH 管理的服务器配置数据。
 settings-cloud-sync-platform-label = 同步平台
 settings-cloud-sync-platform-description = 选择用于同步的云服务
 settings-cloud-sync-token-label = 访问令牌
 settings-cloud-sync-token-description = 具有 gist 权限的个人访问令牌
 settings-cloud-sync-token-placeholder = 输入访问令牌...
+settings-cloud-sync-drive-storage-note = 配置保存在下方 Drive 同步所设置的存储中，并使用其同步口令加密。Drive 同步本身可以保持关闭。
 settings-cloud-sync-operations-header = 同步操作
 settings-cloud-sync-upload-label = 上传
 settings-cloud-sync-download-label = 下载
@@ -4151,6 +4152,8 @@ sftp-ops-error-no-credentials = 未找到凭据：{ $detail }
 sftp-ops-error-cancelled = 传输已取消
 cloud-sync-error-crypto = 加密错误：{ $detail }
 cloud-sync-error-gist = Gist 错误：{ $detail }
+cloud-sync-error-store = 存储错误：{ $detail }
+cloud-sync-error-nothing-stored = 存储中尚无已上传的配置。请先从已有配置的设备上传。
 cloud-sync-error-provider = 数据提供者错误：{ $detail }
 cloud-sync-error-serialization = 序列化错误：{ $detail }
 cloud-sync-error-version-store = 版本存储错误：{ $detail }
