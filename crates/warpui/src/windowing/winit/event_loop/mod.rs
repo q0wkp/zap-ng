@@ -1055,6 +1055,7 @@ impl EventLoop {
                 // that include the cmd key because they are assumed to be
                 // intended as OS-level or application-level shortcuts. This matches the behavior
                 // on macOS.)
+                let is_key_down = matches!(&event, crate::event::Event::KeyDown { .. });
                 let cmd_pressed = match &event {
                     crate::event::Event::KeyDown { keystroke, .. } => keystroke.cmd,
                     _ => false,
@@ -1062,7 +1063,8 @@ impl EventLoop {
 
                 let mut window_callbacks = self.callbacks.for_window(window.as_ref());
                 let result = window_callbacks.dispatch_event(event);
-                if !result.handled
+                if is_key_down
+                    && !result.handled
                     && !cmd_pressed
                     && let Some(chars) = chars
                 {
